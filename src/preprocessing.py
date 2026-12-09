@@ -98,9 +98,15 @@ def remove_invalid_samples(df: pd.DataFrame) -> pd.DataFrame:
 def remove_duplicates(df: pd.DataFrame) -> pd.DataFrame:
     initial_size = len(df)
 
-    df = df.drop_duplicates(subset=["text", "sentiment"]).reset_index(drop=True)
+    df = df[df.groupby("text_clean")["sentiment"].transform("nunique") == 1]
 
-    print(f"Удалено дубликатов: {initial_size - len(df)}")
+    conflicts_removed = initial_size - len(df)
+    size_before_deduplication = len(df)
+
+    df = df.drop_duplicates(subset=["text_clean"]).copy()
+
+    print(f"Удалено конфликтующих записей: {conflicts_removed}")
+    print(f"Удалено дубликатов: {size_before_deduplication - len(df)}")
 
     return df
 
@@ -119,7 +125,7 @@ def preprocess_dataset(df: pd.DataFrame) -> pd.DataFrame:
 
     df = df[df["text_clean"].apply(is_valid_text)]
 
-    df = df.drop_duplicates(subset=["text_clean", "sentiment"])
+    df = remove_duplicates(df)
 
     df["word_count_clean"] = df["text_clean"].str.split().str.len()
     df["char_count"] = df["text_clean"].str.len()

@@ -81,9 +81,9 @@ if __name__ == "__main__":
         filename="models/baseline.joblib",
     )
 
-    search = tune_model(X_train, y_train)
+    search = tune_model(X_train, y_train, results)
 
-    name, model, cv_score = select_best_model(results, search)
+    name, model, cv_score = select_best_model(results, search, x_train=X_train, y_train=y_train)
 
     model.fit(X_train, y_train)
 

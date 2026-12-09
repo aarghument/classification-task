@@ -8,9 +8,9 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import classification_report, f1_score
 from sklearn.model_selection import (
     GridSearchCV,
-    StratifiedKFold,
     cross_val_score,
     train_test_split,
+    StratifiedGroupKFold,
 )
 from sklearn.pipeline import Pipeline
 from sklearn.svm import LinearSVC
@@ -119,7 +119,7 @@ def compare_models(
 
     results = []
 
-    cv = StratifiedKFold(
+    cv = StratifiedGroupKFold(
         n_splits=5,
         shuffle=True,
         random_state=42,
@@ -130,6 +130,7 @@ def compare_models(
             pipeline,
             x_train,
             y_train,
+            groups=x_train,
             cv=cv,
             scoring="f1_macro",
             n_jobs=-1,
@@ -151,24 +152,23 @@ def compare_models(
 def tune_model(
     x_train: pd.Series,
     y_train: pd.Series,
+    results: pd.DataFrame,
 ) -> GridSearchCV:
 
-    pipeline = Pipeline(
-        [
-            ("vectorizer", TfidfVectorizer()),
-            ("model", LinearSVC(random_state=42)),
-        ]
-    )
+    model_name = results.loc[results["macro_f1"].idxmax(), "model"]
+    pipeline = get_models()[model_name]
 
     param_grid = {
-        "vectorizer__ngram_range": [(1, 2), (1, 3), (2, 3), (3, 3)],
+        "vectorizer__ngram_range": [(1, 1), (1, 2), (1, 3), (2, 3), (3, 3)],
         "vectorizer__min_df": [1, 2, 3],
-        "vectorizer__sublinear_tf": [True, False],
         "model__C": [0.1, 1.0, 5.0, 10.0],
         "model__class_weight": [None, "balanced"],
     }
 
-    cv = StratifiedKFold(
+    if isinstance(pipeline.named_steps["vectorizer"], TfidfVectorizer):
+        param_grid["vectorizer__sublinear_tf"] = [True, False]
+
+    cv = StratifiedGroupKFold(
         n_splits=5,
         shuffle=True,
         random_state=42,
@@ -183,8 +183,9 @@ def tune_model(
         verbose=1,
     )
 
-    search.fit(x_train, y_train)
+    search.fit(x_train, y_train, groups=x_train)
 
+    print(f"Оптимизируемая модель: {model_name}")
     print("Лучшие параметры:", search.best_params_)
     print(f"Лучший Macro F1: {search.best_score_:.4f}")
 
@@ -194,21 +195,23 @@ def tune_model(
 def select_best_model(
     results: pd.DataFrame,
     search: GridSearchCV,
+    x_train: pd.Series,
+    y_train: pd.Series,
 ) -> tuple[str, Pipeline, float]:
 
     best_result = results.loc[results["macro_f1"].idxmax()]
 
-    if search.best_score_ >= best_result["macro_f1"]:
+    model_name = best_result["model"]
+    macro_f1 = best_result["macro_f1"]
+
+    if search.best_score_ >= macro_f1:
         return (
-            "tuned_linear_svc",
+            f"tuned_{model_name}",
             search.best_estimator_,
             search.best_score_,
         )
 
-    model_name = best_result["model"]
+    pipeline = get_models()[model_name]
+    pipeline.fit(x_train, y_train)
 
-    return (
-        model_name,
-        get_models()[model_name],
-        best_result["macro_f1"],
-    )
+    return model_name, pipeline, macro_f1
