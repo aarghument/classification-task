@@ -25,8 +25,8 @@ from src.model import (
     get_train_data,
     save_model,
     select_best_model,
-    train_model,
-    tune_model, get_models,
+    tune_model,
+    get_models
 )
 from src.preprocessing import encode_labels, preprocess_dataset
 
